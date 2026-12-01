@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>1142944-HW06 混沌深淵井字棋</title>
+  <style>
+    :root {
+      --blood: #ff0055;
+      --toxic: #00ff66;
+      --psychic: #9d00ff;
+      --gold: #ffb703;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #030305;
+      color: #fff;
+      font-family: 'Courier New', Courier, monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 老電視 CRT 掃描線濾鏡 */
+    body::before {
+      content: " ";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.45) 50%),
+                  linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+      background-size: 100% 4px, 6px 100%;
+      pointer-events: none;
+      z-index: 80;
+    }
+
+    /* 頂部學號霓虹看板 */
+    .crazy-header {
+      text-align: center;
+      margin-bottom: 12px;
+      z-index: 10;
+    }
+
+    .badge-glitch {
+      display: inline-block;
+      font-size: 1.1rem;
+      font-weight: 900;
+      color: #fff;
+      padding: 4px 16px;
+      border: 3px dashed var(--toxic);
+      background: #000;
+      text-shadow: 2px 2px var(--blood), -2px -2px var(--toxic);
+      animation: crazyJitter 0.15s infinite;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: var(--toxic);
+      text-shadow: 0 0 10px var(--toxic), 3px 3px var(--blood);
+      transform: skew(-4deg);
+      margin-top: 6px;
+    }
+
+    /* 精神污染對話框 */
+    .dialogue-box {
+      width: 330px;
+      min-height: 48px;
+      background: #11001c;
+      border: 2px solid var(--psychic);
+      box-shadow: 0 0 15px var(--psychic);
+      color: #ff99ff;
+      font-size: 0.85rem;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      margin-bottom: 14px;
+      z-index: 10;
+    }
+
+    /* 棋盤主體外框 */
+    .board-frame {
+      position: relative;
+      background: #0a0a14;
+      padding: 16px;
+      border: 4px ridge var(--blood);
+      box-shadow: 0 0 30px rgba(255, 0, 85, 0.4), inset 0 0 20px #000;
+      z-index: 10;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 90px);
+      grid-template-rows: repeat(3, 90px);
+      gap: 12px;
+    }
+
+    .cell {
+      background: #161626;
+      border: 2px solid #3d3d5c;
+      border-radius: 8px;
+      cursor: crosshair;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 0 8px #000;
+      transition: background 0.1s;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #2d1033;
+      border-color: var(--toxic);
+      transform: scale(1.05);
+    }
+
+    /* 骨頭 X 動畫 */
+    .bone-x {
+      display: inline-block;
+      animation: spinBones 0.5s ease-out;
+      filter: drop-shadow(0 0 8px var(--blood));
+    }
+
+    /* 眼球 O 結構 */
+    .eye-o {
+      width: 60px;
+      height: 60px;
+      background: #fff;
+      border-radius: 50%;
+      border: 3px solid #ff0055;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+      animation: eyePop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .pupil {
+      width: 22px;
+      height: 22px;
+      background: #000;
+      border-radius: 50%;
+      position: absolute;
+      transition: transform 0.05s ease-out;
+    }
+
+    .pupil::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 6px;
+      height: 6px;
+      background: #00ff66;
+      border-radius: 50%;
+    }
+
+    /* 粒子效果 */
+    .particle {
+      position: absolute;
+      pointer-events: none;
+      font-size: 1.5rem;
+      z-index: 50;
+      animation: floatAway 0.8s forwards;
+    }
+
+    /* 飄移獵奇彈幕 */
+    .floating-text {
+      position: absolute;
+      color: #ffff00;
+      font-weight: 900;
+      font-size: 1.4rem;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 60;
+      text-shadow: 2px 2px #ff0000;
+      animation: flyBarrage 2s linear forwards;
+    }
+
+    /* 按鈕面板 */
+    .btn-panel {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .cursed-btn {
+      background: #000;
+      color: var(--toxic);
+      border: 2px solid var(--toxic);
+      padding: 8px 16px;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 0.9rem;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 var(--blood);
+      transition: all 0.1s;
+    }
+
+    .cursed-btn:hover {
+      background: var(--toxic);
+      color: #000;
+      box-shadow: 2px 2px 0 var(--blood);
+      transform: translate(2px, 2px);
+    }
+
+    /* 全螢幕終結特效霸屏層 */
+    .end-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      background: rgba(0, 0, 0, 0.9);
+      backdrop-filter: blur(8px);
+    }
+
+    .end-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 敗北（AI 獲勝）深淵全螢幕 */
+    .end-overlay.defeat {
+      background: radial-gradient(circle, rgba(100, 0, 20, 0.95) 0%, rgba(10, 0, 5, 0.98) 100%);
+      animation: bloodPulse 0.4s infinite alternate;
+    }
+
+    .defeat .giant-eye {
+      width: 220px;
+      height: 220px;
+      background: #fff;
+      border-radius: 50%;
+      border: 12px solid #880000;
+      box-shadow: 0 0 80px #ff0055, inset 0 0 30px #ff0000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      animation: giantEyeBeat 0.6s infinite alternate;
+    }
+
+    .defeat .giant-pupil {
+      width: 90px;
+      height: 90px;
+      background: #000;
+      border-radius: 50%;
+      box-shadow: 0 0 20px #ff0055;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .defeat .giant-pupil::after {
+      content: "01001";
+      color: #ff0055;
+      font-size: 0.8rem;
+      font-weight: bold;
+    }
+
+    .defeat .overlay-title {
+      font-size: 3.5rem;
+      font-weight: 900;
+      color: #ff0055;
+      text-shadow: 0 0 30px #ff0000, 4px 4px #000;
+      margin-top: 24px;
+      letter-spacing: 6px;
+      animation: crazyJitter 0.1s infinite;
+    }
+
+    .defeat .overlay-sub {
+      color: #ffb3c6;
+      font-size: 1.1rem;
+      margin-top: 10px;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    /* 和局全螢幕 */
+    .end-overlay.draw {
+      background: radial-gradient(circle, rgba(0, 60, 30, 0.95) 0%, rgba(2, 15, 8, 0.98) 100%);
+      animation: toxicPulse 0.5s infinite alternate;
+    }
+
+    .draw .seal-emblem {
+      font-size: 7rem;
+      filter: drop-shadow(0 0 40px var(--toxic));
+      animation: spinBones 1.2s ease-out;
+    }
+
+    .draw .overlay-title {
+      font-size: 3rem;
+      font-weight: 900;
+      color: var(--toxic);
+      text-shadow: 0 0 25px var(--toxic), 4px 4px #000;
+      margin-top: 20px;
+      letter-spacing: 4px;
+      animation: crazyJitter 0.15s infinite;
+    }
+
+    .draw .overlay-sub {
+      color: #a7f3d0;
+      font-size: 1.1rem;
+      margin-top: 10px;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    .overlay-close-btn {
+      margin-top: 30px;
+      background: #000;
+      color: #fff;
+      border: 3px solid #fff;
+      padding: 12px 30px;
+      font-size: 1.1rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 6px 6px 0 var(--gold);
+      transition: 0.1s;
+    }
+
+    .overlay-close-btn:hover {
+      background: var(--gold);
+      color: #000;
+      transform: translate(2px, 2px);
+    }
+
+    /* 動畫 */
+    @keyframes spinBones {
+      from { transform: rotate(-360deg) scale(0); }
+      to { transform: rotate(0) scale(1); }
+    }
+
+    @keyframes eyePop {
+      0% { transform: scale(0); }
+      70% { transform: scale(1.3); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes crazyJitter {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-3px, 3px); }
+      50% { transform: translate(3px, -3px); }
+      75% { transform: translate(-2px, -2px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    @keyframes bloodPulse {
+      0% { filter: contrast(110%) brightness(90%); }
+      100% { filter: contrast(180%) brightness(120%); }
+    }
+
+    @keyframes toxicPulse {
+      0% { filter: hue-rotate(0deg); }
+      100% { filter: hue-rotate(40deg); }
+    }
+
+    @keyframes giantEyeBeat {
+      0% { transform: scale(0.95); }
+      100% { transform: scale(1.08); }
+    }
+
+    @keyframes floatAway {
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+      100% { transform: translate(var(--vx), var(--vy)) scale(0) rotate(180deg); opacity: 0; }
+    }
+
+    @keyframes flyBarrage {
+      0% { left: 105vw; transform: translateY(0); }
+      100% { left: -50vw; transform: translateY(var(--dy)); }
+    }
+
+    .shake-hard {
+      animation: hardEarthquake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes hardEarthquake {
+      10%, 90% { transform: translate3d(-8px, 6px, 0) rotate(-2deg); }
+      30%, 70% { transform: translate3d(10px, -8px, 0) rotate(2deg); }
+      50% { transform: translate3d(-12px, 10px, 0) rotate(-3deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="crazy-header">
+    <div class="badge-glitch">★ 1142944-HW06 混沌深淵版 ★</div>
+    <h1>TIC-TAC-TOE</h1>
+  </div>
+
+  <div class="dialogue-box" id="dialogue">👁️ 儀式就緒... 點擊任意棋格或按鍵開啟深淵！</div>
+
+  <div class="board-frame" id="board-frame">
+    <div class="board" id="board">
+      <div class="cell" data-idx="0"></div>
+      <div class="cell" data-idx="1"></div>
+      <div class="cell" data-idx="2"></div>
+      <div class="cell" data-idx="3"></div>
+      <div class="cell" data-idx="4"></div>
+      <div class="cell" data-idx="5"></div>
+      <div class="cell" data-idx="6"></div>
+      <div class="cell" data-idx="7"></div>
+      <div class="cell" data-idx="8"></div>
+    </div>
+  </div>
+
+  <div class="btn-panel">
+    <button class="cursed-btn" onclick="resetBoard(event)">重置深淵 (RESET)</button>
+    <button class="cursed-btn" id="bgm-toggle" onclick="BGM.toggle(event)">🎵 詭異 BGM: 開</button>
+  </div>
+
+  <!-- 全螢幕終結特效霸屏層 -->
+  <div class="end-overlay" id="end-overlay">
+    <div id="overlay-content" style="display: flex; flex-direction: column; align-items: center;"></div>
+    <button class="overlay-close-btn" onclick="closeOverlayAndReset(event)">返回凡間 (再次挑戰)</button>
+  </div>
+
+  <script>
+    // --- 手作純合成：詭異暗黑音效與 BGM 引擎 ---
+    const AudioEngine = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      beep(freq, type, duration, vol = 0.2, slideTo = null) {
+        if (!BGM.enabled) return; // 若音效關閉則不發聲
+        this.init();
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch(e) {}
+      },
+      playerMove() { this.beep(110, 'sawtooth', 0.18, 0.3, 35); },
+      aiMove() { this.beep(750, 'square', 0.22, 0.2, 180); },
+      jumpscare() {
+        this.init();
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => {
+            this.beep(800 - i * 150, 'sawtooth', 0.6, 0.4, 60);
+            this.beep(120 + i * 40, 'square', 0.6, 0.3, 40);
+          }, i * 100);
+        }
+      },
+      mysticSeal() {
+        this.init();
+        [220, 277, 330, 440, 554].forEach((f, i) => {
+          setTimeout(() => this.beep(f, 'sine', 1.2, 0.25), i * 150);
+        });
+      }
+    };
+
+    // 徹底修正開關邏輯的 BGM 模組
+    const BGM = {
+      enabled: true,         // 全局聲音開關標記
+      hasStarted: false,
+      timer: null,
+      droneOsc1: null,
+      droneOsc2: null,
+      masterGain: null,
+      notes: [130.81, 138.59, 155.56, 185.00, 196.00, 220.00],
+
+      ensureUserStart() {
+        if (!this.hasStarted && this.enabled) {
+          this.startLoop();
+        }
+      },
+      startLoop() {
+        AudioEngine.init();
+        const ctx = AudioEngine.ctx;
+
+        if (!this.masterGain) {
+          this.masterGain = ctx.createGain();
+          this.masterGain.connect(ctx.destination);
+        }
+
+        // 開啟音量
+        this.masterGain.gain.setValueAtTime(0.08, ctx.currentTime);
+
+        if (!this.droneOsc1) {
+          this.droneOsc1 = ctx.createOscillator();
+          this.droneOsc2 = ctx.createOscillator();
+          this.droneOsc1.type = 'sawtooth';
+          this.droneOsc2.type = 'sine';
+          this.droneOsc1.frequency.setValueAtTime(55, ctx.currentTime);
+          this.droneOsc2.frequency.setValueAtTime(58.27, ctx.currentTime);
+          this.droneOsc1.connect(this.masterGain);
+          this.droneOsc2.connect(this.masterGain);
+          this.droneOsc1.start();
+          this.droneOsc2.start();
+        }
+
+        if (!this.timer) {
+          this.timer = setInterval(() => {
+            if (!this.enabled) return;
+            const note = this.notes[Math.floor(Math.random() * this.notes.length)];
+            const octave = Math.random() > 0.5 ? 2 : 1;
+            AudioEngine.beep(note * octave, 'triangle', 0.4, 0.08);
+          }, 380);
+        }
+
+        this.hasStarted = true;
+      },
+      toggle(e) {
+        if (e) e.stopPropagation(); // 防止事件向上傳播
+        this.enabled = !this.enabled;
+        const btn = document.getElementById('bgm-toggle');
+
+        if (this.enabled) {
+          btn.innerText = "🎵 詭異 BGM: 開";
+          if (!this.hasStarted) {
+            this.startLoop();
+          } else if (this.masterGain && AudioEngine.ctx) {
+            this.masterGain.gain.setValueAtTime(0.08, AudioEngine.ctx.currentTime);
+          }
+        } else {
+          btn.innerText = "🔇 BGM: 關 (靜音)";
+          if (this.masterGain && AudioEngine.ctx) {
+            // 瞬間切為 0 靜音
+            this.masterGain.gain.setValueAtTime(0, AudioEngine.ctx.currentTime);
+          }
+        }
+      }
+    };
+
+    // 全局點擊時啟動（如果尚未播放）
+    document.addEventListener('click', () => {
+      BGM.ensureUserStart();
+    }, { once: true });
+
+    // --- 遊戲邏輯與 Minimax 後手不敗 ---
+    const HUMAN = 'X';
+    const AI = 'O';
+    let board = Array(9).fill(null);
+    let isGameOver = false;
+
+    const curses = [
+      "⚠️ 演算法已在第 9 維度封鎖你的退路！",
+      "👁️ 你的每一次點擊，都在我的預測之中。",
+      "🩸 不要反抗，和局已經是你最好的歸宿。",
+      "💀 正在計算神經突觸收割機率：100%！",
+      "🌀 虛空正在吞噬你的下一步..."
+    ];
+
+    const WIN_CONDITIONS = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    const cells = document.querySelectorAll('.cell');
+    const boardFrame = document.getElementById('board-frame');
+    const dialogue = document.getElementById('dialogue');
+    const endOverlay = document.getElementById('end-overlay');
+    const overlayContent = document.getElementById('overlay-content');
+
+    // 眼球瞳孔追蹤滑鼠
+    window.addEventListener('mousemove', (e) => {
+      const pupils = document.querySelectorAll('.pupil');
+      pupils.forEach(pupil => {
+        const rect = pupil.getBoundingClientRect();
+        const eyeX = rect.left + rect.width / 2;
+        const eyeY = rect.top + rect.height / 2;
+        const rad = Math.atan2(e.clientY - eyeY, e.clientX - eyeX);
+        const dist = Math.min(10, Math.hypot(e.clientX - eyeX, e.clientY - eyeY) / 10);
+        pupil.style.transform = `translate(${Math.cos(rad) * dist}px, ${Math.sin(rad) * dist}px)`;
+      });
+    });
+
+    // 棋格點擊
+    cells.forEach(cell => {
+      cell.addEventListener('click', (e) => {
+        e.stopPropagation();
+        BGM.ensureUserStart();
+        const idx = parseInt(cell.dataset.idx);
+        if (board[idx] || isGameOver) return;
+
+        // 玩家下骨頭 (X)
+        board[idx] = HUMAN;
+        cell.classList.add('taken');
+        cell.innerHTML = `<span class="bone-x">🦴</span>`;
+        AudioEngine.playerMove();
+        shakeScreen();
+        spawnParticles(cell, ['🩸', '🔥', '💀', '🦴']);
+        spawnBarrage("人類的弱小掙扎！");
+
+        let winner = checkWinner(board);
+        if (winner) {
+          triggerEndSequence(winner);
+          return;
+        }
+
+        // 電腦後手 (O)
+        dialogue.innerText = "🌀 正在召喚深淵核心演算...";
+        setTimeout(() => {
+          if (isGameOver) return;
+          const bestIdx = getBestMove(board);
+          board[bestIdx] = AI;
+          const aiCell = cells[bestIdx];
+          aiCell.classList.add('taken');
+          aiCell.innerHTML = `<div class="eye-o"><div class="pupil"></div></div>`;
+          AudioEngine.aiMove();
+          spawnParticles(aiCell, ['👁️', '⚡', '✨', '🧠']);
+
+          let result = checkWinner(board);
+          if (result) {
+            triggerEndSequence(result);
+          } else {
+            dialogue.innerText = curses[Math.floor(Math.random() * curses.length)];
+          }
+        }, 220);
+      });
+    });
+
+    // Minimax 絕對不敗演算法
+    function getBestMove(b) {
+      let bestVal = -Infinity;
+      let moves = [];
+      for (let i = 0; i < 9; i++) {
+        if (b[i] === null) {
+          b[i] = AI;
+          let val = minimax(b, 0, false, -Infinity, Infinity);
+          b[i] = null;
+          if (val > bestVal) {
+            bestVal = val;
+            moves = [i];
+          } else if (val === bestVal) {
+            moves.push(i);
+          }
+        }
+      }
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    function minimax(b, depth, isMax, alpha, beta) {
+      let state = checkWinner(b);
+      if (state === AI) return 10 - depth;
+      if (state === HUMAN) return depth - 10;
+      if (state === 'draw') return 0;
+
+      if (isMax) {
+        let maxVal = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (b[i] === null) {
+            b[i] = AI;
+            maxVal = Math.max(maxVal, minimax(b, depth + 1, false, alpha, beta));
+            b[i] = null;
+            alpha = Math.max(alpha, maxVal);
+            if (beta <= alpha) break;
+          }
+        }
+        return maxVal;
+      } else {
+        let minVal = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (b[i] === null) {
+            b[i] = HUMAN;
+            minVal = Math.min(minVal, minimax(b, depth + 1, true, alpha, beta));
+            b[i] = null;
+            beta = Math.min(beta, minVal);
+            if (beta <= alpha) break;
+          }
+        }
+        return minVal;
+      }
+    }
+
+    function checkWinner(b) {
+      for (let w of WIN_CONDITIONS) {
+        if (b[w[0]] && b[w[0]] === b[w[1]] && b[w[0]] === b[w[2]]) {
+          return b[w[0]];
+        }
+      }
+      if (b.every(x => x !== null)) return 'draw';
+      return null;
+    }
+
+    // 全螢幕終極演出
+    function triggerEndSequence(res) {
+      isGameOver = true;
+      setTimeout(() => {
+        if (res === AI) {
+          AudioEngine.jumpscare();
+          shakeScreen();
+          endOverlay.className = "end-overlay defeat active";
+          overlayContent.innerHTML = `
+            <div class="giant-eye">
+              <div class="giant-pupil"></div>
+            </div>
+            <div class="overlay-title">FATAL DEFEAT</div>
+            <div class="overlay-sub">
+              [ 演算法已捕獲你的靈魂 ]<br>
+              在 Minimax 的後手絕對防禦下，勝率為 0.000%
+            </div>
+          `;
+          spawnBarrage("勝負已分！徹底滅亡！");
+        } else if (res === 'draw') {
+          AudioEngine.mysticSeal();
+          endOverlay.className = "end-overlay draw active";
+          overlayContent.innerHTML = `
+            <div class="seal-emblem">☯️</div>
+            <div class="overlay-title">SURVIVAL : DRAW</div>
+            <div class="overlay-sub">
+              [ 奇蹟和局！你居然守住了精神防線 ]<br>
+              數學證明：你達成了對陣深淵的最完美解！
+            </div>
+          `;
+          spawnBarrage("和局！人類意志的奇蹟！");
+        }
+      }, 350);
+    }
+
+    function closeOverlayAndReset(e) {
+      if (e) e.stopPropagation();
+      endOverlay.classList.remove('active');
+      resetBoard();
+    }
+
+    function shakeScreen() {
+      boardFrame.classList.remove('shake-hard');
+      void boardFrame.offsetWidth;
+      boardFrame.classList.add('shake-hard');
+    }
+
+    function spawnParticles(el, icons) {
+      const rect = el.getBoundingClientRect();
+      for (let i = 0; i < 14; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.innerText = icons[Math.floor(Math.random() * icons.length)];
+        p.style.left = `${rect.left + rect.width / 2}px`;
+        p.style.top = `${rect.top + rect.height / 2}px`;
+        const vx = (Math.random() - 0.5) * 260 + 'px';
+        const vy = (Math.random() - 0.5) * 260 + 'px';
+        p.style.setProperty('--vx', vx);
+        p.style.setProperty('--vy', vy);
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 800);
+      }
+    }
+
+    function spawnBarrage(text) {
+      const b = document.createElement('div');
+      b.className = 'floating-text';
+      b.innerText = text;
+      b.style.top = `${Math.random() * 70 + 15}vh`;
+      b.style.setProperty('--dy', `${(Math.random() - 0.5) * 120}px`);
+      document.body.appendChild(b);
+      setTimeout(() => b.remove(), 2000);
+    }
+
+    function resetBoard(e) {
+      if (e) e.stopPropagation();
+      board = Array(9).fill(null);
+      isGameOver = false;
+      cells.forEach(c => {
+        c.classList.remove('taken');
+        c.innerHTML = '';
+      });
+      dialogue.innerText = "👁️ 深淵重新就緒... 獻上你的骨頭 (X)！";
+      spawnBarrage("次元重置！");
+    }
+  </script>
+</body>
+</html>
